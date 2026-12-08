@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Clear Skies">
+<meta name="theme-color" content="#0b1433">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%230b1433'/%3E%3Ccircle cx='120' cy='60' r='26' fill='%23e9f1ff'/%3E%3Ccircle cx='132' cy='52' r='24' fill='%230b1433'/%3E%3Ccircle cx='50' cy='50' r='4' fill='%23e9f1ff'/%3E%3Ccircle cx='80' cy='110' r='3' fill='%23e9f1ff'/%3E%3Ccircle cx='40' cy='130' r='5' fill='%237fe0d8'/%3E%3Ccircle cx='140' cy='130' r='3' fill='%23e9f1ff'/%3E%3C/svg%3E">
+<title>Clear Skies</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm field instrument for a night photographer — quick verdict, then detail.
+   IDEA: a weather chart's colour-coded cloud cells, one row per site.
+   PICTURE: tonight's verdict large, then hour-by-hour cloud strips for every site.
+   COLOUR+TYPE: navy night ground, frost white ink, ice-cyan accent for clear; Red Hat Display/Text.
+   LAYOUT: one column, thumb-reachable controls, cards stack on phones. */
+:root{color-scheme:dark;--bg:#0b1433;--card:#121d45;--line:#26346b;--ink:#e9f1ff;--dim:#9fb0d8;--clear:#7fe0d8;--warn:#f7e463;--bad:#e8452c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.wrap{max-width:760px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1,h2,.big{font-family:"Red Hat Display",system-ui,sans-serif}
+button,select,input,textarea{font:inherit;font-size:16px;color:var(--ink)}
+:focus-visible{outline:2px solid var(--clear);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+h1{font-size:28px;line-height:1.05;margin:0;font-weight:800}
+.upd{color:var(--dim);font-size:13px}
+.refresh{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.verdict{background:linear-gradient(160deg,#16245a,#0e1940);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
+.verdict .lbl{color:var(--dim);font-size:14px}
+.verdict .big{font-size:clamp(30px,8vw,44px);line-height:1.05;font-weight:800;margin:4px 0 6px;text-wrap:balance}
+.verdict .sub{color:var(--dim)}
+.verdict .sub b{color:var(--clear)}
+</style>
+<header>
+  <div><h1>Clear Skies</h1><div class="upd" id="upd">Loading forecast…</div></div>
+  <button class="refresh" id="refresh" type="button">Refresh</button>
+</header>
+<section class="verdict" id="verdict" aria-live="polite">
+  <div class="lbl">Best bet in your window</div>
+  <div class="big" id="vBig">Fetching cloud forecasts…</div>
+  <div class="sub" id="vSub">Met Office and ECMWF models, hourly.</div>
+</section>
+
+<style>
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:3px}
+.seg button{min-height:38px;padding:0 14px;border:0;border-radius:19px;background:none;cursor:pointer;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--clear);color:#0b1433;font-weight:600}
+.cust{display:none;gap:8px;align-items:center;color:var(--dim)}
+.cust.on{display:flex}
+select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px}
+.from{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--dim);margin:0 0 12px}
+.from input{min-height:44px;width:11em;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px}
+.from input::placeholder{color:var(--dim)}
+.from span{font-size:13px}
+.nights{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin-bottom:12px}
+.nights button{flex:none;scroll-snap-align:start;min-height:56px;min-width:76px;padding:6px 10px;border-radius:14px;border:1px solid var(--line);background:var(--card);cursor:pointer;line-height:1.2}
+.nights button small{display:block;font-size:13px;color:var(--dim)}
+.nights button[aria-pressed=true]{border-color:var(--clear);box-shadow:inset 0 0 0 1px var(--clear)}
+.nights .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+</style>
+<div class="ctrl">
+  <div class="seg" role="group" aria-label="Time window">
+    <button type="button" data-p="evening" aria-pressed="true">18:00–00:00</button>
+    <button type="button" data-p="geminids" aria-pressed="false">Geminids</button>
+    <button type="button" data-p="custom" aria-pressed="false">Custom</button>
+  </div>
+  <div class="cust" id="cust">
+    <label>From <select id="cs"></select></label>
+    <label>to <select id="ce"></select></label>
+  </div>
+</div>
+<form class="from" id="fromForm">
+  <label for="from">Drive from</label>
+  <input id="from" type="text" placeholder="Durham" enterkeyhint="go" autocapitalize="words" spellcheck="false">
+  <span id="fromNote" aria-live="polite"></span>
+</form>
+<div class="nights" id="nights" role="group" aria-label="Night"></div>
+
+<style>
+.list{display:grid;gap:10px}
+.site{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.nm{font-weight:600}
+.nm a{color:inherit;text-decoration-color:var(--line)}
+.pc{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;font-size:26px;white-space:nowrap}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--dim);font-size:13px;margin:4px 0 10px}
+.chip{padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
+.cell{height:30px;border-radius:5px;position:relative}
+.hrs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;font-size:13px;color:var(--dim);text-align:center;margin-top:3px}
+.legend{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px;margin:14px 0 6px}
+.legend i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#0d3b4a,#7fe0d8 0%,#7fe0d8 15%,#5a6aa8 45%,#c9d3ee 100%)}
+.empty{color:var(--dim);padding:20px;text-align:center}
+.err{color:var(--bad)}
+</style>
+<div class="list" id="list"></div>
+<div class="legend"><span>Clear</span><i></i><span>Overcast</span></div>
+
+<style>
+details{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+summary{cursor:pointer;min-height:32px;font-weight:600}
+textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--line);background:#0b1433;padding:10px;font-size:14px}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.row button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.note{color:var(--dim);font-size:13px;margin-top:14px}
+</style>
+<details>
+  <summary>Edit sites</summary>
+  <p class="note">One site per line: <code>name (Bortle), latitude, longitude</code>. Saved on this device only.</p>
+  <textarea id="sitesTxt" spellcheck="false" aria-label="Sites"></textarea>
+  <div class="row"><button type="button" id="saveSites">Save and refresh</button><button type="button" id="resetSites">Reset to defaults</button></div>
+</details>
+<p class="note">Cloud is the average of the Met Office (UKMO) and ECMWF forecasts across your window. "Models agree" means they're within 15 points of each other, which matters most 4+ days ahead. Fog risk means humidity of 95% or more with wind under 6 km/h. Sites are listed nearest first; leave "Drive from" empty to measure from Durham. Drive times assume clear roads. Data: Open-Meteo; routes: OSRM. Tap a site name to check it on Clear Outside.</p>
+
+</div>
+
+<script>
+{
+const DEFAULT_SITES = `Osmotherley - Square Corner (E4), 54.356, -1.263
+North York Moors - Danby (E3), 54.466, -0.911
+North York Moors - Sutton Bank (E4), 54.241, -1.213
+Whitby - Saltwick Nab (E4), 54.487, -0.588
+Teesdale - Cow Green (E2), 54.665, -2.300
+Yorkshire Dales - Malham (E3), 54.062, -2.153
+Kielder Observatory (E2), 55.232, -2.616
+Northumberland coast - Bamburgh (E3), 55.607, -1.710
+Lake District - Ennerdale (E3), 54.523, -3.380
+Moffat (S3), 55.333, -3.440
+Galloway Forest - Clatteringshaws (S2), 55.070, -4.290
+Eryri - Capel Curig (W3), 53.105, -3.910
+Norfolk coast - Wells (E3), 52.955, 0.850
+Elan Valley (W2), 52.270, -3.570
+Brecon Beacons - Usk Reservoir (W3), 51.943, -3.718
+Cairngorms - Tomintoul (S2), 57.252, -3.378
+Cranborne Chase (E4), 50.970, -2.050
+Exmoor - Dunkery Beacon (E3), 51.162, -3.586
+Dartmoor - Haytor (E3), 50.580, -3.755`;
+const MODELS = ["ukmo_seamless","ecmwf_ifs025"];
+const VARS = ["cloud_cover","precipitation_probability","relative_humidity_2m","wind_speed_10m"];
+const NIGHTS = 8, CLEAR = 25;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = { get(k,d){ try{ const v = localStorage.getItem(k); return v === null ? d : v; }catch(e){ return d; } },
+                set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+
+let sites = [], data = null, preset = store.get("preset","evening");
+let cs = +store.get("cs",18), ce = +store.get("ce",0), sel = null;
+
+function parseSites(t){
+  return t.split("\n").map(l => l.split(",").map(x => x.trim())).filter(p => p.length >= 3 && p[0] && isFinite(+p[1]) && isFinite(+p[2]))
+    .map(p => ({ name:p[0], lat:+p[1], lon:+p[2] }));
+}
+
+// Driving distances: from the place typed in "Drive from" (saved on this device), or Durham when empty.
+const HOME = { name:"Durham", lat:54.776, lon:-1.573 };
+let dist = [], distFrom = "";
+function crowMi(a, b){
+  const r = Math.PI/180, dLat = (b.lat-a.lat)*r, dLon = (b.lon-a.lon)*r;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
+  return 2*3958.8*Math.asin(Math.sqrt(h));
+}
+function fromNote(){ $("fromNote").textContent = distFrom ? "Distances from " + distFrom + (dist.some(d => d && d.est) ? " (~ straight line)" : "") : ""; }
+async function loadDist(){
+  const q = store.get("from","").trim(), key = q.toLowerCase() + "|" + sites.map(s => s.lat + "," + s.lon).join(";");
+  try{ const c = JSON.parse(store.get("distCache","null")); if (c && c.key === key){ dist = c.dist; distFrom = c.from; fromNote(); render(); return; } }catch(e){}
+  dist = []; distFrom = ""; $("fromNote").textContent = "Working out drive times…"; render();
+  let o = HOME;
+  if (q){
+    try{
+      const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({ name:q, count:1, language:"en", countryCode:"GB" }));
+      const g = r.ok ? (await r.json()).results : null;
+      if (!g || !g.length) throw new Error();
+      o = { name:g[0].name, lat:g[0].latitude, lon:g[0].longitude };
+    }catch(e){ $("fromNote").innerHTML = '<span class="err">Couldn\'t find "' + esc(q) + '". Try a town name.</span>'; return; }
+  }
+  distFrom = o.name;
+  try{
+    const c = [o, ...sites].map(p => p.lon.toFixed(4) + "," + p.lat.toFixed(4)).join(";");
+    const r = await fetch("https://router.project-osrm.org/table/v1/driving/" + c + "?sources=0&annotations=distance,duration");
+    const j = r.ok ? await r.json() : null;
+    if (!j || j.code !== "Ok") throw new Error();
+    dist = sites.map((s,i) => { const d = j.distances[0][i+1], t = j.durations[0][i+1];
+      return d == null ? { mi: Math.round(crowMi(o,s)), est:true } : { mi: Math.round(d/1609.34), min: Math.round(t/60) }; });
+    store.set("distCache", JSON.stringify({ key, from:o.name, dist }));
+  }catch(e){
+    dist = sites.map(s => ({ mi: Math.round(crowMi(o,s)), est:true }));   // routing down: straight line, not cached
+  }
+  fromNote(); render();
+}
+function drive(i){
+  const d = dist[i]; if (!d) return "";
+  if (d.est) return `<span>~${d.mi} mi</span>`;
+  return `<span>${d.mi} mi · ${d.min >= 60 ? Math.floor(d.min/60) + "h " + String(d.min % 60).padStart(2,"0") + "m" : d.min + " min"}</span>`;
+}
+function todayLocal(){ const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); }
+const iso = d => d.toISOString().slice(0,10);
+const addDays = (d,n) => new Date(d.getTime() + n*864e5);
+const dayLbl = d => d.toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"});
+const dateLbl = d => d.toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+const longLbl = d => d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"short",timeZone:"UTC"});
+
+function windowFor(){
+  if (preset === "geminids") return [21,5];
+  if (preset === "custom") return [cs,ce];
+  return [18,0];
+}
+function nightList(){
+  const t = todayLocal();
+  if (preset === "geminids"){
+    const y = t.getUTCFullYear(), out = [];
+    for (let d = 12; d <= 14; d++){ const n = new Date(Date.UTC(y,11,d)); if (n >= t) out.push(n); }
+    return out.length ? out : [t];
+  }
+  return Array.from({length:NIGHTS}, (_,i) => addDays(t,i));
+}
+function hoursFor(night, s, e){
+  const span = ((e - s) % 24 + 24) % 24 || 24;
+  return Array.from({length:span}, (_,h) => {
+    const d = new Date(night.getTime() + (s + h) * 36e5);
+    return { key: d.toISOString().slice(0,13) + ":00", hr: d.getUTCHours() };
+  });
+}
+function ser(h, v, m){ return h[v + "_" + m] || h[v] || null; }
+
+function scoreSite(loc, night){
+  const [s,e] = windowFor(), hrs = hoursFor(night, s, e), h = loc.hourly || {};
+  const idx = {}; (h.time || []).forEach((t,i) => idx[t] = i);
+  const per = {};
+  for (const m of MODELS){
+    const cc = ser(h,"cloud_cover",m); if (!cc) continue;
+    const pp = ser(h,"precipitation_probability",m) || [], rh = ser(h,"relative_humidity_2m",m) || [], ws = ser(h,"wind_speed_10m",m) || [];
+    const cells = hrs.map(x => { const i = idx[x.key]; return i == null ? null : { cc:cc[i], pp:pp[i], fog: rh[i] >= 95 && ws[i] != null && ws[i] < 6 }; });
+    const ok = cells.filter(c => c && c.cc != null);
+    if (ok.length >= Math.max(1, hrs.length/2)) per[m] = cells;
+  }
+  const ms = Object.keys(per); if (!ms.length) return null;
+  const hourly = hrs.map((x,j) => { const v = ms.map(m => per[m][j] && per[m][j].cc).filter(v => v != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; });
+  const mean = m => { const v = per[m].filter(c => c && c.cc != null).map(c => c.cc); return v.reduce((a,b)=>a+b,0)/v.length; };
+  const means = ms.map(mean), avg = means.reduce((a,b)=>a+b,0)/means.length;
+  const all = ms.flatMap(m => per[m].filter(Boolean));
+  return {
+    avg: Math.round(avg), spread: ms.length > 1 ? Math.round(Math.max(...means) - Math.min(...means)) : null,
+    met: per.ukmo_seamless ? Math.round(mean("ukmo_seamless")) : null, ec: per.ecmwf_ifs025 ? Math.round(mean("ecmwf_ifs025")) : null,
+    clear: hourly.filter(v => v != null && v <= CLEAR).length, n: hrs.length,
+    rain: Math.max(0, ...all.map(c => c.pp || 0)), fog: all.some(c => c.fog), hourly, hrs
+  };
+}
+function conf(r){ if (r.spread == null) return ["one model","var(--dim)"]; if (r.spread <= 15) return ["models agree","var(--clear)"]; if (r.spread <= 30) return ["some doubt","var(--warn)"]; return ["models disagree","var(--bad)"]; }
+function cellColour(v){
+  if (v == null) return "#1a2450";
+  if (v <= 15) return "#7fe0d8";
+  if (v <= 30) return "#4fa9b8";
+  if (v <= 50) return "#4a5c9c";
+  if (v <= 75) return "#8592c4";
+  return "#c9d3ee";
+}
+function rank(night){
+  return sites.map((s,i) => ({ s, i, r: data && data[i] ? scoreSite(data[i], night) : null })).filter(x => x.r)
+    .sort((a,b) => a.r.avg - b.r.avg || b.r.clear - a.r.clear);
+}
+
+async function load(){
+  sites = parseSites(store.get("sites", DEFAULT_SITES));
+  loadDist();
+  $("upd").textContent = "Loading forecast…";
+  $("refresh").disabled = true;
+  try{
+    const nl = nightList(), last = addDays(nl[nl.length-1], 1);
+    const days = Math.min(16, Math.round((last - todayLocal())/864e5) + 1);
+    const q = new URLSearchParams({ latitude: sites.map(s => s.lat.toFixed(3)).join(","), longitude: sites.map(s => s.lon.toFixed(3)).join(","),
+      hourly: VARS.join(","), models: MODELS.join(","), forecast_days: Math.max(days, 10), timezone: "Europe/London" });
+    const res = await fetch("https://api.open-meteo.com/v1/forecast?" + q);
+    if (!res.ok) throw new Error("Forecast service replied " + res.status);
+    const j = await res.json();
+    data = Array.isArray(j) ? j : [j];
+    $("upd").textContent = "Updated " + new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}) + " · " + sites.length + " sites";
+  }catch(e){
+    $("upd").innerHTML = '<span class="err">Couldn\'t load the forecast: ' + esc(e.message) + '. Check your signal and tap Refresh.</span>';
+  }
+  $("refresh").disabled = false;
+  render();
+}
+
+function render(){
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === preset));
+  $("cust").classList.toggle("on", preset === "custom");
+  const nl = nightList();
+  if (!sel || !nl.some(n => iso(n) === sel)) sel = null;
+  const best = nl.map(n => ({ n, top: rank(n)[0] })).filter(x => x.top);
+  if (!sel){ const b = best.slice().sort((a,b) => a.top.r.avg - b.top.r.avg)[0]; sel = iso(b ? b.n : nl[0]); }
+
+  $("nights").innerHTML = nl.map(n => {
+    const t = best.find(x => iso(x.n) === iso(n)), v = t ? t.top.r.avg : null;
+    return `<button type="button" data-n="${iso(n)}" aria-pressed="${iso(n) === sel}">${iso(n) === iso(todayLocal()) ? "Tonight" : dayLbl(n)}<small><span class="dot" style="background:${cellColour(v)}"></span>${dateLbl(n)}${v != null ? " · " + v + "%" : ""}</small></button>`;
+  }).join("");
+
+  if (best.length){
+    const b = best.slice().sort((a,b) => a.top.r.avg - b.top.r.avg || b.top.r.clear - a.top.r.clear)[0], r = b.top.r;
+    $("vBig").textContent = b.top.s.name;
+    $("vSub").innerHTML = `${esc(longLbl(b.n))} · <b>${r.avg}% cloud</b> · ${r.clear} of ${r.n} hours clear · ${conf(r)[0]}`;
+  } else if (data){ $("vBig").textContent = "No forecast for those nights yet"; $("vSub").textContent = "Too far ahead for the models. Try again nearer the date."; }
+
+  const night = nl.find(n => iso(n) === sel), far = x => dist[x.i] ? dist[x.i].mi : Infinity;
+  const list = night ? rank(night).sort((a,b) => far(a) - far(b) || a.r.avg - b.r.avg) : [];
+  $("list").innerHTML = !data ? "" : !list.length ? '<div class="empty">No forecast data for this night yet.</div>' : list.map(({s,i,r}) => {
+    const [cl,cc] = conf(r);
+    const step = r.hrs.length > 8 ? 2 : 1;
+    return `<article class="site">
+      <div class="top"><div class="nm"><a href="https://clearoutside.com/forecast/${s.lat.toFixed(2)}/${s.lon.toFixed(2)}">${esc(s.name)}</a></div><div class="pc">${r.avg}%</div></div>
+      <div class="meta">${drive(i)}<span class="chip" style="color:${cc}">${cl}</span><span>MetOff ${r.met ?? "–"}% · ECMWF ${r.ec ?? "–"}%</span><span>${r.clear}/${r.n} h clear</span><span>Rain ${r.rain}%</span>${r.fog ? '<span style="color:var(--warn)">Fog risk</span>' : ""}</div>
+      <div class="strip">${r.hourly.map((v,i) => `<div class="cell" style="background:${cellColour(v)}" title="${String(r.hrs[i].hr).padStart(2,"0")}:00 · ${v == null ? "no data" : Math.round(v) + "% cloud"}"></div>`).join("")}</div>
+      <div class="hrs">${r.hrs.map((x,i) => `<span>${i % step ? "" : String(x.hr).padStart(2,"0")}</span>`).join("")}</div>
+    </article>`;
+  }).join("");
+}
+
+const opts = Array.from({length:24}, (_,h) => `<option value="${h}">${String(h).padStart(2,"0")}:00</option>`).join("");
+$("cs").innerHTML = opts; $("ce").innerHTML = opts; $("cs").value = cs; $("ce").value = ce;
+$("cs").addEventListener("change", e => { cs = +e.target.value; store.set("cs", cs); render(); });
+$("ce").addEventListener("change", e => { ce = +e.target.value; store.set("ce", ce); render(); });
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+  const was = nightList().length; preset = b.dataset.p; store.set("preset", preset); sel = null;
+  if (preset === "geminids" || was !== nightList().length) load(); else render();
+}));
+$("nights").addEventListener("click", e => { const b = e.target.closest("button"); if (b){ sel = b.dataset.n; render(); } });
+$("refresh").addEventListener("click", load);
+$("from").value = store.get("from","");
+const setFrom = () => { const v = $("from").value.trim(); if (v === store.get("from","")) return; store.set("from", v); loadDist(); };
+$("fromForm").addEventListener("submit", e => { e.preventDefault(); $("from").blur(); setFrom(); });
+$("from").addEventListener("change", setFrom);
+$("sitesTxt").value = store.get("sites", DEFAULT_SITES);
+$("saveSites").addEventListener("click", () => {
+  const p = parseSites($("sitesTxt").value);
+  if (!p.length){ $("upd").innerHTML = '<span class="err">No valid sites found. Use: name, latitude, longitude</span>'; return; }
+  store.set("sites", $("sitesTxt").value); load();
+});
+$("resetSites").addEventListener("click", () => { $("sitesTxt").value = DEFAULT_SITES; store.set("sites", DEFAULT_SITES); load(); });
+load();
+}
+</script>
+</body>
+</html>
