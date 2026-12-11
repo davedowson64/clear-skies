@@ -50,7 +50,7 @@ h1{font-size:28px;line-height:1.05;margin:0;font-weight:800}
   <button class="refresh" id="refresh" type="button">Refresh</button>
 </header>
 <section class="verdict" id="verdict" aria-live="polite">
-  <div class="lbl">Best bet, 19:00–03:00</div>
+  <div class="lbl">Best bet · clearest 3 hours, 19:00–midnight</div>
   <div class="big" id="vBig">Fetching cloud forecasts…</div>
   <div class="sub" id="vSub">Met Office and ECMWF models, hourly.</div>
 </section>
@@ -60,6 +60,10 @@ h1{font-size:28px;line-height:1.05;margin:0;font-weight:800}
 .from input{min-height:44px;width:11em;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px}
 .from input::placeholder{color:var(--dim)}
 .from span{font-size:13px}
+.sortby{display:flex;align-items:center;gap:10px;color:var(--dim);margin:0 0 12px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:3px}
+.seg button{min-height:38px;padding:0 16px;border:0;border-radius:19px;background:none;cursor:pointer;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--clear);color:#0b1433;font-weight:600}
 .nights{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin-bottom:12px}
 .nights button{flex:none;scroll-snap-align:start;min-height:56px;min-width:76px;padding:6px 10px;border-radius:14px;border:1px solid var(--line);background:var(--card);cursor:pointer;line-height:1.2}
 .nights button small{display:block;font-size:13px;color:var(--dim)}
@@ -71,6 +75,12 @@ h1{font-size:28px;line-height:1.05;margin:0;font-weight:800}
   <input id="from" type="text" placeholder="Durham" enterkeyhint="go" autocapitalize="words" spellcheck="false">
   <span id="fromNote" aria-live="polite"></span>
 </form>
+<div class="sortby"><span id="sortLbl">Sort</span>
+  <div class="seg" role="group" aria-labelledby="sortLbl">
+    <button type="button" data-sort="near" aria-pressed="true">Nearest</button>
+    <button type="button" data-sort="clear" aria-pressed="false">Clearest</button>
+  </div>
+</div>
 <div class="nights" id="nights" role="group" aria-label="Night"></div>
 
 <style>
@@ -79,7 +89,8 @@ h1{font-size:28px;line-height:1.05;margin:0;font-weight:800}
 .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .nm{font-weight:600}
 .nm a{color:inherit;text-decoration-color:var(--line)}
-.pc{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;font-size:26px;white-space:nowrap}
+.pc{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;font-size:26px;white-space:nowrap;text-align:right;line-height:1.1}
+.pc small{display:block;font:400 12px "Red Hat Text",system-ui,sans-serif;color:var(--dim)}
 .meta{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--dim);font-size:13px;margin:4px 0 10px}
 .chip{padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
 .strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
@@ -107,7 +118,7 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
   <textarea id="sitesTxt" spellcheck="false" aria-label="Sites"></textarea>
   <div class="row"><button type="button" id="saveSites">Save and refresh</button><button type="button" id="resetSites">Reset to defaults</button></div>
 </details>
-<p class="note">Cloud is the average of the Met Office (UKMO) and ECMWF forecasts across your window. "Models agree" means they're within 15 points of each other, which matters most 4+ days ahead. Fog risk means humidity of 95% or more with wind under 6 km/h. Sites are listed nearest first; leave "Drive from" empty to measure from Durham. Drive times assume clear roads. Data: Open-Meteo; routes: OSRM. Tap a site name to check it on Clear Outside.</p>
+<p class="note">The big % is the cloud cover for the best 3 hours in a row between 19:00 and midnight, averaging the Met Office (UKMO) and ECMWF forecasts; the icons show every hour to 03:00. "Models agree" means they're within 15 points of each other, which matters most 4+ days ahead. Fog risk means humidity of 95% or more with wind under 6 km/h. Sort by nearest or clearest; leave "Drive from" empty to measure from Durham. Drive times assume clear roads. Data: Open-Meteo; routes: OSRM. Tap a site name to check it on Clear Outside.</p>
 
 </div>
 
@@ -142,6 +153,8 @@ const store = { get(k,d){ try{ const v = localStorage.getItem(k); return v === n
 
 let sites = [], data = null, sel = null;
 const WIN = [19,3];   // fixed viewing window, 19:00–03:00
+const BEST_HRS = 3;   // headline % = best 3 hours in a row between 19:00 and midnight
+let sortBy = store.get("sort","near");
 
 function parseSites(t){
   return t.split("\n").map(l => l.split(",").map(x => x.trim())).filter(p => p.length >= 3 && p[0] && isFinite(+p[1]) && isFinite(+p[2]))
@@ -219,12 +232,22 @@ function scoreSite(loc, night){
   }
   const ms = Object.keys(per); if (!ms.length) return null;
   const hourly = hrs.map((x,j) => { const v = ms.map(m => per[m][j] && per[m][j].cc).filter(v => v != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; });
-  const mean = m => { const v = per[m].filter(c => c && c.cc != null).map(c => c.cc); return v.reduce((a,b)=>a+b,0)/v.length; };
-  const means = ms.map(mean), avg = means.reduce((a,b)=>a+b,0)/means.length;
+  const mean = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((p,q)=>p+q,0)/v.length : null; };
+  // Best 3 hours in a row between 19:00 and midnight (19–22, 20–23 or 21–00)
+  let bi = null, bv = Infinity;
+  for (let i = 0; i + BEST_HRS <= Math.min(24 - s, hrs.length); i++){
+    const w = hourly.slice(i, i + BEST_HRS); if (w.some(v => v == null)) continue;
+    const m = mean(w); if (m < bv){ bv = m; bi = i; }
+  }
+  const pick = a => bi == null ? mean(a) : mean(a.slice(bi, bi + BEST_HRS));
+  const model = m => per[m] ? pick(per[m].map(c => c && c.cc != null ? c.cc : null)) : null;
+  const means = ms.map(model).filter(v => v != null);
   const all = ms.flatMap(m => per[m].filter(Boolean));
+  const hh = n => String(n % 24).padStart(2,"0") + ":00";
   return {
-    avg: Math.round(avg), spread: ms.length > 1 ? Math.round(Math.max(...means) - Math.min(...means)) : null,
-    met: per.ukmo_seamless ? Math.round(mean("ukmo_seamless")) : null, ec: per.ecmwf_ifs025 ? Math.round(mean("ecmwf_ifs025")) : null,
+    avg: Math.round(bi == null ? mean(hourly) : bv), best: bi == null ? "" : hh(hrs[bi].hr) + "–" + hh(hrs[bi].hr + BEST_HRS),
+    spread: means.length > 1 ? Math.round(Math.max(...means) - Math.min(...means)) : null,
+    met: model("ukmo_seamless") == null ? null : Math.round(model("ukmo_seamless")), ec: model("ecmwf_ifs025") == null ? null : Math.round(model("ecmwf_ifs025")),
     clear: hourly.filter(v => v != null && v <= CLEAR).length, n: hrs.length,
     rain: Math.max(0, ...all.map(c => c.pp || 0)), fog: all.some(c => c.fog), hourly, hrs
   };
@@ -307,16 +330,18 @@ function render(){
   if (best.length){
     const b = best.slice().sort((a,b) => a.top.r.avg - b.top.r.avg || b.top.r.clear - a.top.r.clear)[0], r = b.top.r;
     $("vBig").textContent = b.top.s.name;
-    $("vSub").innerHTML = `${esc(longLbl(b.n))} · <b>${r.avg}% cloud</b> · ${r.clear} of ${r.n} hours clear · ${conf(r)[0]}`;
+    $("vSub").innerHTML = `${esc(longLbl(b.n))} · <b>${r.avg}% cloud ${r.best}</b> · ${r.clear} of ${r.n} hours clear · ${conf(r)[0]}`;
   } else if (data){ $("vBig").textContent = "No forecast for those nights yet"; $("vSub").textContent = "Too far ahead for the models. Try again nearer the date."; }
 
   const night = nl.find(n => iso(n) === sel), far = x => dist[x.i] ? dist[x.i].mi : Infinity;
-  const list = night ? rank(night).sort((a,b) => far(a) - far(b) || a.r.avg - b.r.avg) : [];
+  document.querySelectorAll("[data-sort]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sort === sortBy));
+  const list = !night ? [] : sortBy === "clear" ? rank(night).sort((a,b) => a.r.avg - b.r.avg || b.r.clear - a.r.clear || far(a) - far(b))
+                                                : rank(night).sort((a,b) => far(a) - far(b) || a.r.avg - b.r.avg);
   $("list").innerHTML = !data ? "" : !list.length ? '<div class="empty">No forecast data for this night yet.</div>' : list.map(({s,i,r}) => {
     const [cl,cc] = conf(r);
     const step = r.hrs.length > 8 ? 2 : 1;
     return `<article class="site">
-      <div class="top"><div class="nm"><a href="https://clearoutside.com/forecast/${s.lat.toFixed(2)}/${s.lon.toFixed(2)}">${esc(s.name)}</a></div><div class="pc">${r.avg}%</div></div>
+      <div class="top"><div class="nm"><a href="https://clearoutside.com/forecast/${s.lat.toFixed(2)}/${s.lon.toFixed(2)}">${esc(s.name)}</a></div><div class="pc">${r.avg}%${r.best ? `<small>${r.best}</small>` : ""}</div></div>
       <div class="meta">${drive(i)}<span class="chip" style="color:${cc}">${cl}</span><span>MetOff ${r.met ?? "–"}% · ECMWF ${r.ec ?? "–"}%</span><span>${r.clear}/${r.n} h clear</span><span>Rain ${r.rain}%</span>${r.fog ? '<span style="color:var(--warn)">Fog risk</span>' : ""}</div>
       <div class="strip">${r.hourly.map((v,i) => `<div class="cell" title="${String(r.hrs[i].hr).padStart(2,"0")}:00 · ${v == null ? "no data" : Math.round(v) + "% cloud"}">${icon(v == null ? null : lvlOf(v), String(r.hrs[i].hr).padStart(2,"0") + ":00, " + (v == null ? "no data" : Math.round(v) + "% cloud"))}</div>`).join("")}</div>
       <div class="hrs">${r.hrs.map((x,i) => `<span>${i % step ? "" : String(x.hr).padStart(2,"0")}</span>`).join("")}</div>
@@ -326,6 +351,7 @@ function render(){
 
 $("nights").addEventListener("click", e => { const b = e.target.closest("button"); if (b){ sel = b.dataset.n; render(); } });
 $("refresh").addEventListener("click", load);
+document.querySelectorAll("[data-sort]").forEach(b => b.addEventListener("click", () => { sortBy = b.dataset.sort; store.set("sort", sortBy); render(); }));
 $("legend").innerHTML = LEVEL_NAMES.map((n,l) => `<div>${icon(l, n)}${n}</div>`).join("");
 $("from").value = store.get("from","");
 const setFrom = () => { const v = $("from").value.trim(); if (v === store.get("from","")) return; store.set("from", v); loadDist(); };
