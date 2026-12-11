@@ -29,6 +29,9 @@ button,select,input,textarea{font:inherit;font-size:16px;color:var(--ink)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <path id="cl" d="M8.5 26 H24 A5 5 0 0 0 24 16 A7.2 7.2 0 0 0 10.6 14.6 A5.7 5.7 0 0 0 8.5 26 Z"/>
+</defs></svg>
 <div class="wrap">
 
 <style>
@@ -47,19 +50,12 @@ h1{font-size:28px;line-height:1.05;margin:0;font-weight:800}
   <button class="refresh" id="refresh" type="button">Refresh</button>
 </header>
 <section class="verdict" id="verdict" aria-live="polite">
-  <div class="lbl">Best bet in your window</div>
+  <div class="lbl">Best bet, 19:00–03:00</div>
   <div class="big" id="vBig">Fetching cloud forecasts…</div>
   <div class="sub" id="vSub">Met Office and ECMWF models, hourly.</div>
 </section>
 
 <style>
-.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:3px}
-.seg button{min-height:38px;padding:0 14px;border:0;border-radius:19px;background:none;cursor:pointer;color:var(--dim)}
-.seg button[aria-pressed=true]{background:var(--clear);color:#0b1433;font-weight:600}
-.cust{display:none;gap:8px;align-items:center;color:var(--dim)}
-.cust.on{display:flex}
-select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px}
 .from{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--dim);margin:0 0 12px}
 .from input{min-height:44px;width:11em;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px}
 .from input::placeholder{color:var(--dim)}
@@ -70,17 +66,6 @@ select{min-height:44px;border-radius:12px;border:1px solid var(--line);backgroun
 .nights button[aria-pressed=true]{border-color:var(--clear);box-shadow:inset 0 0 0 1px var(--clear)}
 .nights .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
 </style>
-<div class="ctrl">
-  <div class="seg" role="group" aria-label="Time window">
-    <button type="button" data-p="evening" aria-pressed="true">18:00–00:00</button>
-    <button type="button" data-p="geminids" aria-pressed="false">Geminids</button>
-    <button type="button" data-p="custom" aria-pressed="false">Custom</button>
-  </div>
-  <div class="cust" id="cust">
-    <label>From <select id="cs"></select></label>
-    <label>to <select id="ce"></select></label>
-  </div>
-</div>
 <form class="from" id="fromForm">
   <label for="from">Drive from</label>
   <input id="from" type="text" placeholder="Durham" enterkeyhint="go" autocapitalize="words" spellcheck="false">
@@ -98,15 +83,15 @@ select{min-height:44px;border-radius:12px;border:1px solid var(--line);backgroun
 .meta{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--dim);font-size:13px;margin:4px 0 10px}
 .chip{padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
 .strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
-.cell{height:30px;border-radius:5px;position:relative}
+.cell svg{width:100%;aspect-ratio:1;display:block;max-height:52px}
 .hrs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;font-size:13px;color:var(--dim);text-align:center;margin-top:3px}
-.legend{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px;margin:14px 0 6px}
-.legend i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#0d3b4a,#7fe0d8 0%,#7fe0d8 15%,#5a6aa8 45%,#c9d3ee 100%)}
+.legend{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;color:var(--dim);font-size:13px;text-align:center;margin:14px 0 6px}
+.legend svg{width:34px;height:34px;display:block;margin:0 auto 2px}
 .empty{color:var(--dim);padding:20px;text-align:center}
 .err{color:var(--bad)}
 </style>
 <div class="list" id="list"></div>
-<div class="legend"><span>Clear</span><i></i><span>Overcast</span></div>
+<div class="legend" id="legend" aria-label="Key"></div>
 
 <style>
 details{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
@@ -155,8 +140,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const store = { get(k,d){ try{ const v = localStorage.getItem(k); return v === null ? d : v; }catch(e){ return d; } },
                 set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
 
-let sites = [], data = null, preset = store.get("preset","evening");
-let cs = +store.get("cs",18), ce = +store.get("ce",0), sel = null;
+let sites = [], data = null, sel = null;
+const WIN = [19,3];   // fixed viewing window, 19:00–03:00
 
 function parseSites(t){
   return t.split("\n").map(l => l.split(",").map(x => x.trim())).filter(p => p.length >= 3 && p[0] && isFinite(+p[1]) && isFinite(+p[2]))
@@ -211,20 +196,7 @@ const dayLbl = d => d.toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"
 const dateLbl = d => d.toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
 const longLbl = d => d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"short",timeZone:"UTC"});
 
-function windowFor(){
-  if (preset === "geminids") return [21,5];
-  if (preset === "custom") return [cs,ce];
-  return [18,0];
-}
-function nightList(){
-  const t = todayLocal();
-  if (preset === "geminids"){
-    const y = t.getUTCFullYear(), out = [];
-    for (let d = 12; d <= 14; d++){ const n = new Date(Date.UTC(y,11,d)); if (n >= t) out.push(n); }
-    return out.length ? out : [t];
-  }
-  return Array.from({length:NIGHTS}, (_,i) => addDays(t,i));
-}
+function nightList(){ const t = todayLocal(); return Array.from({length:NIGHTS}, (_,i) => addDays(t,i)); }
 function hoursFor(night, s, e){
   const span = ((e - s) % 24 + 24) % 24 || 24;
   return Array.from({length:span}, (_,h) => {
@@ -235,7 +207,7 @@ function hoursFor(night, s, e){
 function ser(h, v, m){ return h[v + "_" + m] || h[v] || null; }
 
 function scoreSite(loc, night){
-  const [s,e] = windowFor(), hrs = hoursFor(night, s, e), h = loc.hourly || {};
+  const [s,e] = WIN, hrs = hoursFor(night, s, e), h = loc.hourly || {};
   const idx = {}; (h.time || []).forEach((t,i) => idx[t] = i);
   const per = {};
   for (const m of MODELS){
@@ -258,6 +230,33 @@ function scoreSite(loc, night){
   };
 }
 function conf(r){ if (r.spread == null) return ["one model","var(--dim)"]; if (r.spread <= 15) return ["models agree","var(--clear)"]; if (r.spread <= 30) return ["some doubt","var(--warn)"]; return ["models disagree","var(--bad)"]; }
+// Star-and-cloud icons: level 0 clear … 5 thick double cloud
+function starPath(cx, cy, R){
+  const pts = [];
+  for (let k = 0; k < 10; k++){ const a = -Math.PI/2 + k*Math.PI/5, rr = k % 2 ? R*0.45 : R; pts.push((cx + rr*Math.cos(a)).toFixed(2) + " " + (cy + rr*Math.sin(a)).toFixed(2)); }
+  return "M" + pts.join(" L") + " Z";
+}
+const LAYOUT = [
+  { star:[16,15.5,10], sparkles:true },
+  { star:[19,12,9],   clouds:[[2,12,.62]] },
+  { star:[20,11,8.5], clouds:[[0,7,.8]] },
+  { star:[23,9,7],    clouds:[[-1,3,1]] },
+  {                   clouds:[[-0.5,-1,1]] },
+  {                   clouds:[[9,-1,.72],[-1,5,.9]] }
+];
+const LEVEL_NAMES = ["Clear","20%","40%","60%","80%","100%"];
+const lvlOf = v => v <= 10 ? 0 : v <= 30 ? 1 : v <= 50 ? 2 : v <= 70 ? 3 : v <= 87 ? 4 : 5;
+function icon(lvl, label){
+  if (lvl == null) return `<svg viewBox="0 0 32 32" role="img" aria-label="${label}"><circle cx="16" cy="16" r="2" fill="#26346b"/></svg>`;
+  const L = LAYOUT[lvl]; let s = "";
+  if (L.star) s += `<path d="${starPath(...L.star)}" fill="#ffd75e"/>`;
+  if (L.sparkles) s += '<circle cx="5" cy="6" r="1" fill="#ffd75e"/><circle cx="27.5" cy="26" r="1.2" fill="#ffd75e"/><circle cx="4.5" cy="25" r=".8" fill="#ffd75e"/>';
+  (L.clouds || []).forEach(([tx,ty,k], j) => {
+    const f = ["","#f7f9ff","#e2e8f6","#c0c9e2","#9ca7c8", j ? "#8a96bd" : "#646f99"][lvl];
+    s += `<use href="#cl" transform="translate(${tx} ${ty}) scale(${k})" fill="${f}" stroke="#ffffff" stroke-opacity=".85" stroke-width="${(1.2/k).toFixed(2)}"/>`;
+  });
+  return `<svg viewBox="0 0 32 32" role="img" aria-label="${label}">${s}</svg>`;
+}
 function cellColour(v){
   if (v == null) return "#1a2450";
   if (v <= 15) return "#7fe0d8";
@@ -294,8 +293,6 @@ async function load(){
 }
 
 function render(){
-  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === preset));
-  $("cust").classList.toggle("on", preset === "custom");
   const nl = nightList();
   if (!sel || !nl.some(n => iso(n) === sel)) sel = null;
   const best = nl.map(n => ({ n, top: rank(n)[0] })).filter(x => x.top);
@@ -320,22 +317,15 @@ function render(){
     return `<article class="site">
       <div class="top"><div class="nm"><a href="https://clearoutside.com/forecast/${s.lat.toFixed(2)}/${s.lon.toFixed(2)}">${esc(s.name)}</a></div><div class="pc">${r.avg}%</div></div>
       <div class="meta">${drive(i)}<span class="chip" style="color:${cc}">${cl}</span><span>MetOff ${r.met ?? "–"}% · ECMWF ${r.ec ?? "–"}%</span><span>${r.clear}/${r.n} h clear</span><span>Rain ${r.rain}%</span>${r.fog ? '<span style="color:var(--warn)">Fog risk</span>' : ""}</div>
-      <div class="strip">${r.hourly.map((v,i) => `<div class="cell" style="background:${cellColour(v)}" title="${String(r.hrs[i].hr).padStart(2,"0")}:00 · ${v == null ? "no data" : Math.round(v) + "% cloud"}"></div>`).join("")}</div>
+      <div class="strip">${r.hourly.map((v,i) => `<div class="cell" title="${String(r.hrs[i].hr).padStart(2,"0")}:00 · ${v == null ? "no data" : Math.round(v) + "% cloud"}">${icon(v == null ? null : lvlOf(v), String(r.hrs[i].hr).padStart(2,"0") + ":00, " + (v == null ? "no data" : Math.round(v) + "% cloud"))}</div>`).join("")}</div>
       <div class="hrs">${r.hrs.map((x,i) => `<span>${i % step ? "" : String(x.hr).padStart(2,"0")}</span>`).join("")}</div>
     </article>`;
   }).join("");
 }
 
-const opts = Array.from({length:24}, (_,h) => `<option value="${h}">${String(h).padStart(2,"0")}:00</option>`).join("");
-$("cs").innerHTML = opts; $("ce").innerHTML = opts; $("cs").value = cs; $("ce").value = ce;
-$("cs").addEventListener("change", e => { cs = +e.target.value; store.set("cs", cs); render(); });
-$("ce").addEventListener("change", e => { ce = +e.target.value; store.set("ce", ce); render(); });
-document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
-  const was = nightList().length; preset = b.dataset.p; store.set("preset", preset); sel = null;
-  if (preset === "geminids" || was !== nightList().length) load(); else render();
-}));
 $("nights").addEventListener("click", e => { const b = e.target.closest("button"); if (b){ sel = b.dataset.n; render(); } });
 $("refresh").addEventListener("click", load);
+$("legend").innerHTML = LEVEL_NAMES.map((n,l) => `<div>${icon(l, n)}${n}</div>`).join("");
 $("from").value = store.get("from","");
 const setFrom = () => { const v = $("from").value.trim(); if (v === store.get("from","")) return; store.set("from", v); loadDist(); };
 $("fromForm").addEventListener("submit", e => { e.preventDefault(); $("from").blur(); setFrom(); });
