@@ -238,9 +238,9 @@ function starPath(cx, cy, R){
 }
 const LAYOUT = [
   { star:[16,15.5,10], sparkles:true },
-  { star:[19,12,9],   clouds:[[2,12,.62]] },
+  { star:[17,14,9],   clouds:[[1,3,.9]], see:true },
   { star:[20,11,8.5], clouds:[[0,7,.8]] },
-  { star:[23,9,7],    clouds:[[-1,3,1]] },
+  { star:[15,15,8.5], clouds:[[0,7,.8]] },
   {                   clouds:[[-0.5,-1,1]] },
   {                   clouds:[[9,-1,.72],[-1,5,.9]] }
 ];
@@ -252,8 +252,8 @@ function icon(lvl, label){
   if (L.star) s += `<path d="${starPath(...L.star)}" fill="#ffd75e"/>`;
   if (L.sparkles) s += '<circle cx="5" cy="6" r="1" fill="#ffd75e"/><circle cx="27.5" cy="26" r="1.2" fill="#ffd75e"/><circle cx="4.5" cy="25" r=".8" fill="#ffd75e"/>';
   (L.clouds || []).forEach(([tx,ty,k], j) => {
-    const f = ["","#f7f9ff","#e2e8f6","#c0c9e2","#9ca7c8", j ? "#8a96bd" : "#646f99"][lvl];
-    s += `<use href="#cl" transform="translate(${tx} ${ty}) scale(${k})" fill="${f}" stroke="#ffffff" stroke-opacity=".85" stroke-width="${(1.2/k).toFixed(2)}"/>`;
+    const f = ["","#f7f9ff","#e2e8f6","#e2e8f6","#9ca7c8", j ? "#8a96bd" : "#646f99"][lvl];
+    s += `<use href="#cl" transform="translate(${tx} ${ty}) scale(${k})" fill="${f}" fill-opacity="${L.see ? .4 : 1}" stroke="#ffffff" stroke-opacity=".85" stroke-width="${(1.2/k).toFixed(2)}"/>`;
   });
   return `<svg viewBox="0 0 32 32" role="img" aria-label="${label}">${s}</svg>`;
 }
